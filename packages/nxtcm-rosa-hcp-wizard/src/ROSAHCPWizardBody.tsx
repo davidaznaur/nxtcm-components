@@ -136,13 +136,13 @@ export const ROSAHCPWizardBody = (props: RosaHCPWizardProps) => {
   const rosaStrings = useRosaHcpWizardStrings();
   const { wizard, yamlEditor: yamlStrings } = rosaStrings;
   const sl = wizard.stepLabels;
-  const finalStepView: FinalStepView = isSubmitting
-    ? 'submitting'
-    : onSubmitError
-      ? 'error'
-      : isYamlEditorOpen
-        ? 'yaml'
-        : 'review';
+  const getFinalStepView = (): FinalStepView => {
+    if (isSubmitting) return 'submitting';
+    if (onSubmitError) return 'error';
+    if (isYamlEditorOpen) return 'yaml';
+    return 'review';
+  };
+  const finalStepView = getFinalStepView();
   const previousFinalStepViewRef = useRef<FinalStepView>(finalStepView);
   const focusReplacementView = useCallback((node: HTMLElement | null): void => {
     replacementViewRef.current = node;
@@ -185,6 +185,86 @@ export const ROSAHCPWizardBody = (props: RosaHCPWizardProps) => {
   );
 
   const isFinishedView = finalStepView === 'submitting' || finalStepView === 'error';
+
+  const renderFinalStepView = (): React.ReactNode => {
+    switch (finalStepView) {
+      case 'submitting':
+        return (
+          <section
+            ref={focusReplacementView}
+            tabIndex={-1}
+            role="status"
+            aria-labelledby={createClusterTitleId}
+            aria-label={wizard.createCluster}
+          >
+            <RosaWizardSubmittingState createClusterTitleId={createClusterTitleId} />
+          </section>
+        );
+
+      case 'error':
+        return (
+          <section
+            ref={focusReplacementView}
+            tabIndex={-1}
+            aria-labelledby={submitErrorTitleId}
+            aria-describedby={
+              typeof onSubmitError === 'string' && onSubmitError.length > 0
+                ? submitErrorMessageId
+                : undefined
+            }
+          >
+            <RosaWizardSubmitError
+              titleId={submitErrorTitleId}
+              messageId={submitErrorMessageId}
+              onSubmitError={onSubmitError ?? false}
+              onBackToReviewStep={onBackToReviewStep ? handleBackToReviewStep : undefined}
+              isNavigatingToReview={isNavigatingToReview}
+              onCancel={onCancel}
+            />
+          </section>
+        );
+
+      case 'yaml':
+        return (
+          <div
+            ref={yamlViewRef}
+            className="rosa-hcp-yaml-editor-view"
+            role="region"
+            aria-label={yamlStrings.title}
+            tabIndex={-1}
+          >
+            <Suspense
+              fallback={
+                <div className="pf-v6-u-p-lg pf-v6-u-text-align-center">
+                  <Spinner size="lg" aria-label={yamlStrings.title} />
+                </div>
+              }
+            >
+              <RosaHcpYamlEditorStep
+                ref={yamlEditorRef}
+                initialYaml={yamlDraft}
+                onClose={handleCloseYamlEditor}
+                onCancel={onCancel}
+                resourceGenerator={resourceGenerator}
+              />
+            </Suspense>
+          </div>
+        );
+
+      case 'review':
+        return (
+          <Review
+            vpcList={wizardData.vpcList}
+            onOpenYamlEditor={openYamlEditor}
+            editInYamlButtonRef={editYamlButtonRef}
+          />
+        );
+
+      default: {
+        throw new Error(`Unhandled final step view: ${String(finalStepView)}`);
+      }
+    }
+  };
 
   return (
     <div
@@ -274,67 +354,7 @@ export const ROSAHCPWizardBody = (props: RosaHCPWizardProps) => {
               : undefined
           }
         >
-          {finalStepView === 'submitting' ? (
-            <section
-              ref={focusReplacementView}
-              tabIndex={-1}
-              role="status"
-              aria-labelledby={createClusterTitleId}
-              aria-label={wizard.createCluster}
-            >
-              <RosaWizardSubmittingState createClusterTitleId={createClusterTitleId} />
-            </section>
-          ) : finalStepView === 'error' ? (
-            <section
-              ref={focusReplacementView}
-              tabIndex={-1}
-              aria-labelledby={submitErrorTitleId}
-              aria-describedby={
-                typeof onSubmitError === 'string' && onSubmitError.length > 0
-                  ? submitErrorMessageId
-                  : undefined
-              }
-            >
-              <RosaWizardSubmitError
-                titleId={submitErrorTitleId}
-                messageId={submitErrorMessageId}
-                onSubmitError={onSubmitError ?? false}
-                onBackToReviewStep={onBackToReviewStep ? handleBackToReviewStep : undefined}
-                isNavigatingToReview={isNavigatingToReview}
-                onCancel={onCancel}
-              />
-            </section>
-          ) : finalStepView === 'yaml' ? (
-            <div
-              ref={yamlViewRef}
-              className="rosa-hcp-yaml-editor-view"
-              role="region"
-              aria-label={yamlStrings.title}
-              tabIndex={-1}
-            >
-              <Suspense
-                fallback={
-                  <div className="pf-v6-u-p-lg pf-v6-u-text-align-center">
-                    <Spinner size="lg" aria-label={yamlStrings.title} />
-                  </div>
-                }
-              >
-                <RosaHcpYamlEditorStep
-                  ref={yamlEditorRef}
-                  initialYaml={yamlDraft}
-                  onClose={handleCloseYamlEditor}
-                  onCancel={onCancel}
-                  resourceGenerator={resourceGenerator}
-                />
-              </Suspense>
-            </div>
-          ) : (
-            <Review
-              vpcList={wizardData.vpcList}
-              onOpenYamlEditor={openYamlEditor}
-              editInYamlButtonRef={editYamlButtonRef}
-            />
-          )}
+          {renderFinalStepView()}
         </WizardStep>
       </Wizard>
     </div>
